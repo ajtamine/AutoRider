@@ -1,0 +1,33 @@
+# Build directories
+build*/
+Builds/
+*.exe
+*.so
+*.dylib
+*.a
+*.lib
+*.obj
+*.o
+*.pdb
+*.dll
+*.vst3
+*.component
+*.app
+*.xcuserstate
+xcuserdata/
+
+# JUCE artefacts
+*_artefacts/
+JuceLibraryCode/
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.sln
+*.vcxproj*
+.DS_Store
+
+# Logs
+*.log
