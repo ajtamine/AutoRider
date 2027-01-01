@@ -11,15 +11,17 @@
 //  Архитектура:
 //   * Гейт — контрольный, слушает ВХОД, разрывает цепь управления.
 //     Аудио через плагин идёт всегда.
-//   * Детектор RMS (окно ~1.75 с) слушает выход ПОСЛЕ автофейдера
-//     и ДО Output Gain — поэтому ручка Output Gain не входит в петлю.
-//   * Интегратор: при разомкнутом гейте на паузе (hold), затем
+//   * Детектор RMS слушает выход ПОСЛЕ автофейдера и ДО Output Gain
+//     — поэтому ручка Output Gain не входит в петлю.
+//   * Окно RMS — ручка RMS Window (50–2000 мс, по умолчанию 300).
+//   * Целевой уровень — ручка Target (dB), по умолчанию −6 дБ RMS.
+//   * Единая ручка Speed (ms) задаёт и подъём, и спад фейдера
+//     (150–2000 мс, по умолчанию 300).
+//   * Интегратор: при разомкнутом гейте сначала hold, затем
 //     плавный спад гейна к 0 дБ. Буст в тишине невозможен.
-//   * Движение фейдера пропорционально ошибке с потолком скорости
-//     (Attack/Release в секундах на 10 дБ).
-//   * Диапазон: +24 дБ вверх / -40 дБ вниз (зашито).
-//   * LINK: один гейт/интегратор/гейн на стереопару. Гейт видит
-//     максимум входов, детектор — максимум выходов.
+//   * Движение фейдера пропорционально ошибке с потолком скорости.
+//   * Диапазон: +50 дБ вверх / −50 дБ вниз.
+//   * LINK: один гейт/интегратор/гейн на стереопару.
 // ============================================================
 
 class AutoRiderAudioProcessor : public juce::AudioProcessor
@@ -59,37 +61,38 @@ private:
     struct ChannelState
     {
         double envSq   = 0.0;   // быстрый конверт (~50 мс) — ухо гейта, вход
-        double rmsSq   = 0.0;   // медленный RMS (~1.75 с) — ухо петли, выход
+        double inRmsSq = 0.0;   // RMS входа — для метра IN
+        double rmsSq   = 0.0;   // RMS выхода — ухо петли
         double gainDb  = 0.0;   // текущее положение "фейдера"
         bool   gateOpen = true;
         double holdSec = 0.0;
     };
 
     void moveGain (ChannelState& cs, double levelDb, double dt,
-                   double attackSec, double releaseSec, double holdSec);
+                   double speedSec, double holdSec, double targetDb);
 
     juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
-    std::atomic<float>* attackParam  = nullptr;
-    std::atomic<float>* releaseParam = nullptr;
-    std::atomic<float>* gateThrParam = nullptr;
-    std::atomic<float>* gateHoldParam = nullptr;
-    std::atomic<float>* outGainParam = nullptr;
-    std::atomic<float>* gateOnParam  = nullptr;   // булевы параметры в APVTS хранятся как float
-    std::atomic<float>* linkParam    = nullptr;
+    std::atomic<float>* speedParam     = nullptr;  // ID "attack" — сохранённые проекты переедут
+    std::atomic<float>* targetParam    = nullptr;
+    std::atomic<float>* rmsWindowParam = nullptr;
+    std::atomic<float>* gateThrParam   = nullptr;
+    std::atomic<float>* gateHoldParam  = nullptr;
+    std::atomic<float>* outGainParam   = nullptr;
+    std::atomic<float>* gateOnParam    = nullptr;  // булевы параметры в APVTS хранятся как float
+    std::atomic<float>* linkParam      = nullptr;
 
     ChannelState st[2];
     double sampleRate = 48000.0;
-    double aGate = 0.0;   // коэффициент быстрого конверта
-    double aRms  = 0.0;   // коэффициент RMS
+    double aGate = 0.0;   // коэффициент быстрого конверта (ухо гейта)
+    double aRms  = 0.0;   // коэффициент RMS петли (пересчитывается по ручке окна)
 
     // зашитые константы архитектуры
-    static constexpr double targetDb     = -6.0;   // внутренняя цель
-    static constexpr double maxUpDb      = 24.0;   // потолок усиления
-    static constexpr double maxDownDb    = -40.0;  // потолок ослабления
+    static constexpr double maxUpDb      = 50.0;   // потолок усиления
+    static constexpr double maxDownDb    = -50.0;  // потолок ослабления
     static constexpr double gateHystDb   = 6.0;    // гистерезис гейта
     static constexpr double gateDecayDbPerSec = 1.5; // спад гейна в тишине
-    static constexpr double propFactor   = 0.3;   // доля от Attack/Release для пропорц. скорости
+    static constexpr double propFactor   = 0.3;   // доля от Speed для пропорц. скорости
 
     static inline double dbToGain (double db) noexcept { return std::pow (10.0, db / 20.0); }
     static inline double gainToDb (double sq) noexcept { return 10.0 * std::log10 (sq + 1.0e-15); }
